@@ -13,6 +13,8 @@ export default defineConfig({
       includeAssets: [
         'icons/angi-avatar.png',
         'icons/chihuahua-avatar.png',
+        'icons/rokky-avatar.png',
+        'icons/moli-avatar.png',
         'icons/apple-touch-icon.png',
         'icons/icon-192.png',
         'icons/icon-512.png',

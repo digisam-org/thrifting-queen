@@ -42,7 +42,47 @@ const DOG_QUIPS = [
   'Let’s go thrift! 🐾',
 ];
 
-function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
+interface VisitorDogSpec {
+  id: 'rokky' | 'moli';
+  name: string;
+  file: string;
+  widthPx: number;
+  greetings: string[];
+}
+
+const VISITOR_DOGS: Record<'rokky' | 'moli', VisitorDogSpec> = {
+  rokky: {
+    id: 'rokky',
+    name: 'Rokky',
+    file: 'icons/rokky-avatar.png',
+    widthPx: 38,
+    greetings: [
+      'Hi Angi! 🐾 — Rokky',
+      'Hi Shutnik! 🦴 — Rokky',
+      'Squirrel?! 🐿️ — Rokky',
+      'Playtime! 🐾 — Rokky',
+    ],
+  },
+  moli: {
+    id: 'moli',
+    name: 'Moli',
+    file: 'icons/moli-avatar.png',
+    widthPx: 36,
+    greetings: [
+      'Woof hi! 🤍 — Moli',
+      'Cuddles! ✨ — Moli',
+      'Hi Angi & Shutnik! 🐾',
+      'Treats? 🥐 — Moli',
+    ],
+  },
+};
+
+interface AvatarWidget {
+  element: HTMLDivElement;
+  destroy: () => void;
+}
+
+function buildAvatarElement(isDemoMode: boolean): AvatarWidget {
   const base = import.meta.env.BASE_URL || '/';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
   const avatarSrc = `${normalizedBase}icons/angi-avatar.png`;
@@ -56,12 +96,13 @@ function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
     <div class="avatar-bubble" aria-live="polite"></div>
     <span class="avatar-sparkle sparkle-1" aria-hidden="true">✦</span>
     <span class="avatar-sparkle sparkle-2" aria-hidden="true">✦</span>
+    <div class="visitor-layer" aria-hidden="false"></div>
     <div class="avatar-duo">
       <div class="avatar-frame" role="button" tabindex="0" aria-label="Tap Angi">
         <img src="${avatarSrc}" alt="Angi" class="avatar-img" />
       </div>
-      <div class="dog-frame" role="button" tabindex="0" aria-label="Tap Chihuahua">
-        <img src="${dogSrc}" alt="Chihuahua" class="dog-img" />
+      <div class="dog-frame" role="button" tabindex="0" aria-label="Tap Shutnik">
+        <img src="${dogSrc}" alt="Shutnik" class="dog-img" />
       </div>
     </div>
     <div class="avatar-pulse"></div>
@@ -71,9 +112,22 @@ function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
   let quipIndex = 0;
   let dogQuipIndex = 0;
   let hideTimer: number | undefined;
+  let destroyed = false;
+  const activeTimers = new Set<number>();
+
+  const schedule = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      activeTimers.delete(id);
+      if (!destroyed) fn();
+    }, ms);
+    activeTimers.add(id);
+    return id;
+  };
+
   const bubble = root.querySelector('.avatar-bubble') as HTMLDivElement | null;
   const frame = root.querySelector('.avatar-frame') as HTMLDivElement | null;
   const dogFrame = root.querySelector('.dog-frame') as HTMLDivElement | null;
+  const visitorLayer = root.querySelector('.visitor-layer') as HTMLDivElement | null;
 
   const restartClass = (el: HTMLElement | null, cls: string) => {
     if (!el) return;
@@ -95,7 +149,7 @@ function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
   const triggerAngiJoy = (e: Event) => {
     e.stopPropagation();
     restartClass(frame, 'is-jumping');
-    window.setTimeout(() => restartClass(dogFrame, 'is-jumping'), 110);
+    schedule(() => restartClass(dogFrame, 'is-jumping'), 110);
     showBubble(AVATAR_QUIPS[quipIndex % AVATAR_QUIPS.length]);
     quipIndex += 1;
   };
@@ -103,7 +157,7 @@ function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
   const triggerDogJoy = (e: Event) => {
     e.stopPropagation();
     restartClass(dogFrame, 'is-jumping');
-    window.setTimeout(() => restartClass(frame, 'is-jumping'), 90);
+    schedule(() => restartClass(frame, 'is-jumping'), 90);
     showBubble(DOG_QUIPS[dogQuipIndex % DOG_QUIPS.length]);
     dogQuipIndex += 1;
   };
@@ -122,7 +176,122 @@ function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
     });
   }
 
-  return root;
+  // Spawn a visiting pup (Rokky or Moli) that trots in, says hi, and zooms off
+  const spawnVisitorDog = (spec: VisitorDogSpec, fromLeft: boolean, stopOffsetExtra = 0) => {
+    if (!visitorLayer || destroyed) return;
+
+    const startX = fromLeft ? -215 : 215;
+    const stopX = fromLeft ? -54 - stopOffsetExtra : 58 + stopOffsetExtra;
+    const exitSameSide = Math.random() < 0.45;
+    const endX = exitSameSide ? startX : -startX;
+
+    // Both sprites naturally face RIGHT (scaleX = 1)
+    const approachDir = fromLeft ? 1 : -1;
+    const leaveDir = endX > stopX ? 1 : -1;
+
+    const runner = document.createElement('div');
+    runner.className = 'visitor-runner';
+    runner.style.transform = `translateX(${startX}px)`;
+    runner.style.opacity = '0';
+
+    const greeting = spec.greetings[Math.floor(Math.random() * spec.greetings.length)];
+
+    runner.innerHTML = `
+      <div class="visitor-bubble">${greeting}</div>
+      <div class="visitor-facing" style="transform: scaleX(${approachDir})">
+        <div class="visitor-sprite is-running" role="button" tabindex="0" aria-label="Say hi to ${spec.name}" style="width: ${spec.widthPx}px">
+          <img src="${normalizedBase}${spec.file}" alt="${spec.name}" class="visitor-img" />
+        </div>
+      </div>
+    `;
+
+    const sprite = runner.querySelector('.visitor-sprite') as HTMLDivElement | null;
+    const facing = runner.querySelector('.visitor-facing') as HTMLDivElement | null;
+    const vBubble = runner.querySelector('.visitor-bubble') as HTMLDivElement | null;
+
+    if (sprite) {
+      sprite.addEventListener('click', (e) => {
+        e.stopPropagation();
+        restartClass(sprite, 'is-greeting');
+        if (vBubble) {
+          vBubble.textContent = `Hehe! 🐾 — ${spec.name}`;
+          vBubble.classList.add('visible');
+        }
+      });
+    }
+
+    visitorLayer.appendChild(runner);
+
+    // Act 1: Trot in toward Angi & Shutnik
+    requestAnimationFrame(() => {
+      if (destroyed) return;
+      runner.style.transition = 'transform 2.1s cubic-bezier(0.25, 0.85, 0.35, 1), opacity 0.35s ease';
+      runner.style.opacity = '1';
+      runner.style.transform = `translateX(${stopX}px)`;
+    });
+
+    // Act 2: Stop, say hi, and make Angi & Shutnik bounce back happily
+    schedule(() => {
+      if (sprite) {
+        sprite.classList.remove('is-running');
+        restartClass(sprite, 'is-greeting');
+      }
+      vBubble?.classList.add('visible');
+      restartClass(dogFrame, 'is-jumping');
+      schedule(() => restartClass(frame, 'is-jumping'), 120);
+    }, 2100);
+
+    // Act 3: Turn & zoom away
+    schedule(() => {
+      vBubble?.classList.remove('visible');
+      if (facing) {
+        facing.style.transform = `scaleX(${leaveDir})`;
+      }
+      if (sprite) {
+        sprite.classList.remove('is-greeting');
+        sprite.classList.add('is-zooming');
+      }
+      runner.style.transition = 'transform 1.85s cubic-bezier(0.55, 0.08, 0.78, 0.62), opacity 0.45s ease 1.4s';
+      runner.style.transform = `translateX(${endX}px)`;
+      runner.style.opacity = '0';
+    }, 4700);
+
+    // Cleanup DOM node
+    schedule(() => {
+      runner.remove();
+    }, 6750);
+  };
+
+  const scheduleNextVisit = (initialDelayMs?: number) => {
+    const delay = initialDelayMs ?? 17_000 + Math.random() * 17_000;
+    schedule(() => {
+      const roll = Math.random();
+      const fromLeft = Math.random() < 0.5;
+      if (roll < 0.42) {
+        spawnVisitorDog(VISITOR_DOGS.rokky, fromLeft);
+      } else if (roll < 0.84) {
+        spawnVisitorDog(VISITOR_DOGS.moli, fromLeft);
+      } else {
+        // Pack visit: both Rokky & Moli trot in together!
+        spawnVisitorDog(VISITOR_DOGS.rokky, fromLeft, 0);
+        schedule(() => spawnVisitorDog(VISITOR_DOGS.moli, !fromLeft, 4), 480);
+      }
+      scheduleNextVisit();
+    }, delay);
+  };
+
+  // First cheerful visit ~6 seconds after opening the map so Angi sees them quickly
+  scheduleNextVisit(6_000);
+
+  return {
+    element: root,
+    destroy: () => {
+      destroyed = true;
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      for (const id of activeTimers) window.clearTimeout(id);
+      activeTimers.clear();
+    },
+  };
 }
 
 function declutterBaseMap(map: maplibregl.Map): void {
@@ -293,6 +462,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const avatarMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const avatarDestroyRef = useRef<(() => void) | null>(null);
   const hasCenteredInitiallyRef = useRef(false);
   const placesByIdRef = useRef<Map<string, Place>>(new Map());
   const latestPlacesRef = useRef<Place[]>(places);
@@ -465,6 +635,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     mapRef.current = map;
 
     return () => {
+      avatarDestroyRef.current?.();
+      avatarDestroyRef.current = null;
       avatarMarkerRef.current?.remove();
       avatarMarkerRef.current = null;
       map.remove();
@@ -496,9 +668,10 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     if (!map || !userCoords) return;
 
     if (!avatarMarkerRef.current) {
-      const el = buildAvatarElement(isDemoMode);
+      const widget = buildAvatarElement(isDemoMode);
+      avatarDestroyRef.current = widget.destroy;
       avatarMarkerRef.current = new maplibregl.Marker({
-        element: el,
+        element: widget.element,
         anchor: 'bottom',
       })
         .setLngLat([userCoords.lng, userCoords.lat])
