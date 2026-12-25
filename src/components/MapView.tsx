@@ -34,9 +34,19 @@ const AVATAR_QUIPS = [
   'Treasure hunting! 🏺',
 ];
 
+const DOG_QUIPS = [
+  'Woof! Treats? 🐾',
+  'Sniffing out cafes! 🦴',
+  'Carry me! 🤍',
+  'Pup cup time? ☕',
+  'Let’s go thrift! 🐾',
+];
+
 function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
   const base = import.meta.env.BASE_URL || '/';
-  const avatarSrc = `${base.endsWith('/') ? base : `${base}/`}icons/angi-avatar.png`;
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const avatarSrc = `${normalizedBase}icons/angi-avatar.png`;
+  const dogSrc = `${normalizedBase}icons/chihuahua-avatar.png`;
 
   const root = document.createElement('div');
   root.className = 'avatar-marker';
@@ -46,40 +56,69 @@ function buildAvatarElement(isDemoMode: boolean): HTMLDivElement {
     <div class="avatar-bubble" aria-live="polite"></div>
     <span class="avatar-sparkle sparkle-1" aria-hidden="true">✦</span>
     <span class="avatar-sparkle sparkle-2" aria-hidden="true">✦</span>
-    <div class="avatar-frame" role="button" tabindex="0" aria-label="Tap Angi">
-      <img src="${avatarSrc}" alt="Angi" class="avatar-img" />
+    <div class="avatar-duo">
+      <div class="avatar-frame" role="button" tabindex="0" aria-label="Tap Angi">
+        <img src="${avatarSrc}" alt="Angi" class="avatar-img" />
+      </div>
+      <div class="dog-frame" role="button" tabindex="0" aria-label="Tap Chihuahua">
+        <img src="${dogSrc}" alt="Chihuahua" class="dog-img" />
+      </div>
     </div>
     <div class="avatar-pulse"></div>
     <div class="avatar-tag">${isDemoMode ? 'Demo' : 'You'}</div>
   `;
 
   let quipIndex = 0;
+  let dogQuipIndex = 0;
   let hideTimer: number | undefined;
   const bubble = root.querySelector('.avatar-bubble') as HTMLDivElement | null;
   const frame = root.querySelector('.avatar-frame') as HTMLDivElement | null;
+  const dogFrame = root.querySelector('.dog-frame') as HTMLDivElement | null;
 
-  const triggerJoy = (e: Event) => {
+  const restartClass = (el: HTMLElement | null, cls: string) => {
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  };
+
+  const showBubble = (text: string) => {
+    if (!bubble) return;
+    bubble.textContent = text;
+    bubble.classList.add('visible');
+    if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(() => {
+      bubble.classList.remove('visible');
+    }, 2400);
+  };
+
+  const triggerAngiJoy = (e: Event) => {
     e.stopPropagation();
-    if (frame) {
-      frame.classList.remove('is-jumping');
-      void frame.offsetWidth; // restart CSS keyframe animation cleanly
-      frame.classList.add('is-jumping');
-    }
-    if (bubble) {
-      bubble.textContent = AVATAR_QUIPS[quipIndex % AVATAR_QUIPS.length];
-      quipIndex += 1;
-      bubble.classList.add('visible');
-      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => {
-        bubble.classList.remove('visible');
-      }, 2400);
-    }
+    restartClass(frame, 'is-jumping');
+    window.setTimeout(() => restartClass(dogFrame, 'is-jumping'), 110);
+    showBubble(AVATAR_QUIPS[quipIndex % AVATAR_QUIPS.length]);
+    quipIndex += 1;
+  };
+
+  const triggerDogJoy = (e: Event) => {
+    e.stopPropagation();
+    restartClass(dogFrame, 'is-jumping');
+    window.setTimeout(() => restartClass(frame, 'is-jumping'), 90);
+    showBubble(DOG_QUIPS[dogQuipIndex % DOG_QUIPS.length]);
+    dogQuipIndex += 1;
   };
 
   if (frame) {
-    frame.addEventListener('click', triggerJoy);
+    frame.addEventListener('click', triggerAngiJoy);
     frame.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') triggerJoy(e);
+      if (e.key === 'Enter' || e.key === ' ') triggerAngiJoy(e);
+    });
+  }
+
+  if (dogFrame) {
+    dogFrame.addEventListener('click', triggerDogJoy);
+    dogFrame.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') triggerDogJoy(e);
     });
   }
 
